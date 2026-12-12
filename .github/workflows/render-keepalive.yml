@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Validate service URL
         env:
-          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL || 'https://yuribackend.onrender.com' }}
         run: |
           if [ -z "$RENDER_SERVICE_URL" ]; then
             echo "Missing repository variable RENDER_SERVICE_URL"
@@ -33,7 +33,7 @@ jobs:
 
       - name: Ping backend (retry cold start)
         env:
-          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL || 'https://yuribackend.onrender.com' }}
         run: |
           set -eu
           URL="${RENDER_SERVICE_URL%/}/health"
