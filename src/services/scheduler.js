@@ -12,7 +12,7 @@ async function publishDueAnnouncements() {
        WHERE status='SCHEDULED' AND expires_at IS NOT NULL AND expires_at <= now()`,
     );
     const due = await client.query(
-      `SELECT id,business_id,send_push_notification
+      `SELECT id,business_id
        FROM announcements
        WHERE status='SCHEDULED' AND publish_at <= now()
          AND (expires_at IS NULL OR expires_at > now())
@@ -23,7 +23,8 @@ async function publishDueAnnouncements() {
     for (const announcement of due.rows) {
       const updated = await client.query(
         `UPDATE announcements
-         SET status='PUBLISHED',published_at=now(),updated_at=now()
+         SET status='PUBLISHED',published_at=now(),updated_at=now(),
+             send_push_notification=FALSE,push_enqueued_at=NULL
          WHERE id=$1 AND status='SCHEDULED'
          RETURNING id`,
         [announcement.id],
@@ -34,9 +35,10 @@ async function publishDueAnnouncements() {
          VALUES ($1,'ANNOUNCEMENT_PUBLISHED','announcement',$2,$3::jsonb)`,
         [announcement.business_id, announcement.id, JSON.stringify({
           scheduled: true,
-          pushRequested: Boolean(announcement.send_push_notification),
+          pushRequested: false,
           pushDelivered: false,
           pushDisabled: true,
+          delivery: 'in_app_only',
         })],
       );
     }

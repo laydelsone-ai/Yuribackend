@@ -44,8 +44,8 @@ router.post('/', requireAuth, requireRoles('OWNER'), async (req, res) => {
   let expiresAt = null;
   if (req.body?.expiresAt != null && String(req.body.expiresAt).trim() !== '') expiresAt = parseIsoOffset(String(req.body.expiresAt), 'expiresAt');
   if (expiresAt && expiresAt <= publishAt) throw new HttpError(422, 'INVALID_EXPIRATION', 'El vencimiento debe ser posterior a la publicación.');
-  const sendPush = req.body?.sendPushNotification == null ? true : req.body.sendPushNotification;
-  if (typeof sendPush !== 'boolean') throw new HttpError(422, 'INVALID_FIELD', 'sendPushNotification debe ser verdadero o falso.');
+  // Push is temporarily disabled; announcements are published only inside the app.
+  const sendPush = false;
   const row = await withTransaction(async (client) => {
     const inserted = await client.query(
       `INSERT INTO announcements (business_id,title,message,publish_at,publish_at_original,expires_at,status,send_push_notification,author_id)
