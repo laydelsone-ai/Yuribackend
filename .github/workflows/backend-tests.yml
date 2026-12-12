@@ -13,3 +13,6 @@ jobs:
           node-version: '24'
       - run: npm install --no-audit --no-fund
       - run: npm run check
+        env:
+          # Placeholder de pruebas unitarias: las pruebas no abren conexiones reales.
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
