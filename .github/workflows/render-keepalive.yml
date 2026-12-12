@@ -60,3 +60,40 @@ jobs:
           echo "Render health endpoint did not return HTTP 200."
           [ ! -f "$RUNNER_TEMP/render-health.json" ] || cat "$RUNNER_TEMP/render-health.json"
           exit 1
+
+      - name: Smoke test public API and protect inventory writes
+        env:
+          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL || 'https://yuribackend.onrender.com' }}
+        run: |
+          set -euo pipefail
+          BASE="${RENDER_SERVICE_URL%/}"
+          OUT="$RUNNER_TEMP/adenium-smoke-response.json"
+
+          check_status() {
+            local method="$1"
+            local path="$2"
+            local expected="$3"
+            local label="$4"
+            local code
+            code=$(curl --silent --show-error --location \
+              --connect-timeout 10 --max-time 30 \
+              --request "$method" \
+              --header "Accept: application/json" \
+              --output "$OUT" --write-out "%{http_code}" \
+              "$BASE$path" || true)
+            echo "$label -> HTTP ${code:-no-response} (expected $expected)"
+            if [ "$code" != "$expected" ]; then
+              [ ! -f "$OUT" ] || cat "$OUT"
+              exit 1
+            fi
+            cat "$OUT"
+            echo
+          }
+
+          check_status GET /health/ready 200 "Readiness + database"
+          check_status GET '/api/v1/products?visibility=public' 200 "Public product catalog"
+          check_status GET /api/v1/announcements 200 "Public announcements"
+
+          # This request is deliberately unauthenticated and must stop at requireAuth
+          # before the inventory handler can read or modify any stock.
+          check_status POST /api/v1/inventory/adjustments 401 "Anonymous inventory adjustment blocked"
