@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import { fileTypeFromBuffer } from 'file-type';
 import { pool, withTransaction } from '../db.js';
-import { optionalAuth, requireAuth, requireRoles } from '../middleware/auth.js';
+import { requireAuth, requireRoles } from '../middleware/auth.js';
 import { HttpError, badRequest, forbidden, notFound } from '../lib/errors.js';
 import { safeString, assertSafeInteger, assertUuid } from '../lib/security.js';
 import { validateProductPricing } from '../lib/stock.js';
@@ -74,7 +74,7 @@ async function saveImage(file) {
   return storeProductImage(file.buffer, detected.mime);
 }
 
-router.get('/', optionalAuth, async (req, res) => {
+router.get('/', async (req, res) => {
   const visibility = String(req.query.visibility || (req.auth?.role === 'OWNER' || req.auth?.role === 'WORKER' ? 'all' : 'public'));
   if (!['public', 'all'].includes(visibility)) throw badRequest('INVALID_VISIBILITY', 'El filtro de visibilidad no es válido.');
   if (visibility === 'all' && !req.auth) throw new HttpError(401, 'UNAUTHORIZED', 'Inicia sesión para consultar el inventario.');

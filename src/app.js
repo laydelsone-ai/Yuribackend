@@ -17,6 +17,7 @@ import businessRoutes from './routes/businesses.js';
 import { pool } from './db.js';
 import { notFoundHandler, errorHandler } from './middleware/errors.js';
 import { isPushConfigured } from './services/scheduler.js';
+import { optionalAuth } from './middleware/auth.js';
 
 const app = express();
 const uploadDir = path.resolve(process.env.UPLOAD_DIR || './storage/uploads');
@@ -82,6 +83,11 @@ app.use('/api/', rateLimit({
   legacyHeaders: false,
   message: { data: null, message: 'Se alcanzó el límite temporal de solicitudes. Inténtalo nuevamente más tarde.', code: 'RATE_LIMITED' },
 }));
+
+// Resolver la sesión opcional antes de cualquier endpoint API.
+// requireAuth y requireRoles dependen de req.auth; sin este middleware
+// las rutas protegidas responden 401 incluso cuando el cliente envía un token válido.
+app.use('/api', optionalAuth);
 
 app.get('/health', (_req, res) => res.json({ data: { status: 'ok', pushConfigured: isPushConfigured() }, message: 'Servicio disponible.' }));
 app.get('/health/ready', async (_req, res) => {
