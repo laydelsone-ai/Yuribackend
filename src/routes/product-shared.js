@@ -23,6 +23,7 @@ export function productDto(row, req, publicView = false) {
     catalogRevision: Number(row.catalog_revision || 0),
     minimumStock: publicView ? 0 : Number(row.minimum_stock),
     publicVisible: Boolean(row.public_visible),
+    active: Boolean(row.active),
     updatedAt: new Date(row.updated_at).toISOString(),
     priceVersion: row.price_version,
     ...(publicView ? { available } : {}),
