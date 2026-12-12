@@ -1,6 +1,8 @@
 name: Render Free Keep Alive
 
 on:
+  push:
+    branches: [ main ]
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
@@ -14,7 +16,7 @@ concurrency:
 
 jobs:
   ping:
-    name: Ping Render health endpoint
+    name: Ping Render readiness endpoint
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -36,7 +38,7 @@ jobs:
           RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL || 'https://yuribackend.onrender.com' }}
         run: |
           set -eu
-          URL="${RENDER_SERVICE_URL%/}/health"
+          URL="${RENDER_SERVICE_URL%/}/health/ready"
           for attempt in 1 2 3 4 5; do
             echo "Health check attempt ${attempt}/5: ${URL}"
             HTTP_CODE=$(curl --silent --show-error --location \
