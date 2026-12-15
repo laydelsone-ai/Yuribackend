@@ -1,8 +1,10 @@
-name: Render Free Keep Alive
+name: Adenium Render + Supabase Keep Alive
 
 on:
   push:
     branches: [ main ]
+  # Five-minute cadence: keeps Render Free receiving inbound traffic and
+  # performs read-only PostgreSQL checks against the connected Supabase project.
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
@@ -11,18 +13,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: render-free-keepalive
+  group: adenium-render-supabase-keepalive
   cancel-in-progress: false
 
 jobs:
   ping:
-    name: Ping Render readiness endpoint
+    name: Keep Render awake and verify Supabase reads
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - name: Validate service URL
         env:
-          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL || 'https://yuribackend.onrender.com' }}
+          RENDER_SERVICE_URL: \${{ vars.RENDER_SERVICE_URL || 'https://yuribackend.onrender.com' }}
         run: |
           if [ -z "$RENDER_SERVICE_URL" ]; then
             echo "Missing repository variable RENDER_SERVICE_URL"
@@ -33,14 +35,14 @@ jobs:
             *) echo "RENDER_SERVICE_URL must start with https://"; exit 1 ;;
           esac
 
-      - name: Ping backend (retry cold start)
+      - name: Ping backend and run Supabase PostgreSQL readiness queries
         env:
-          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL || 'https://yuribackend.onrender.com' }}
+          RENDER_SERVICE_URL: \${{ vars.RENDER_SERVICE_URL || 'https://yuribackend.onrender.com' }}
         run: |
           set -eu
-          URL="${RENDER_SERVICE_URL%/}/health/ready"
+          URL="\${RENDER_SERVICE_URL%/}/health/ready"
           for attempt in 1 2 3 4 5; do
-            echo "Health check attempt ${attempt}/5: ${URL}"
+            echo "Read-only Render + Supabase check \${attempt}/5: \${URL}"
             HTTP_CODE=$(curl --silent --show-error --location \
               --connect-timeout 10 --max-time 30 \
               --output "$RUNNER_TEMP/render-health.json" \
@@ -49,24 +51,24 @@ jobs:
             if [ "$HTTP_CODE" = "200" ]; then
               cat "$RUNNER_TEMP/render-health.json"
               echo
-              echo "Render service responded successfully."
+              echo "Render is responding and Supabase PostgreSQL readiness queries succeeded."
               exit 0
             fi
 
-            echo "HTTP status: ${HTTP_CODE:-no response}"
+            echo "HTTP status: \${HTTP_CODE:-no response}"
             if [ "$attempt" -lt 5 ]; then sleep 10; fi
           done
 
-          echo "Render health endpoint did not return HTTP 200."
+          echo "Render/Supabase readiness endpoint did not return HTTP 200."
           [ ! -f "$RUNNER_TEMP/render-health.json" ] || cat "$RUNNER_TEMP/render-health.json"
           exit 1
 
-      - name: Smoke test public API and protect inventory writes
+      - name: Smoke test Supabase-backed public reads and protect inventory
         env:
-          RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL || 'https://yuribackend.onrender.com' }}
+          RENDER_SERVICE_URL: \${{ vars.RENDER_SERVICE_URL || 'https://yuribackend.onrender.com' }}
         run: |
           set -euo pipefail
-          BASE="${RENDER_SERVICE_URL%/}"
+          BASE="\${RENDER_SERVICE_URL%/}"
           OUT="$RUNNER_TEMP/adenium-smoke-response.json"
 
           check_status() {
@@ -81,7 +83,7 @@ jobs:
               --header "Accept: application/json" \
               --output "$OUT" --write-out "%{http_code}" \
               "$BASE$path" || true)
-            echo "$label -> HTTP ${code:-no-response} (expected $expected)"
+            echo "$label -> HTTP \${code:-no-response} (expected $expected)"
             if [ "$code" != "$expected" ]; then
               [ ! -f "$OUT" ] || cat "$OUT"
               exit 1
@@ -90,10 +92,13 @@ jobs:
             echo
           }
 
-          check_status GET /health/ready 200 "Readiness + database"
-          check_status GET '/api/v1/products?visibility=public' 200 "Public product catalog"
-          check_status GET /api/v1/announcements 200 "Public announcements"
+          # /health/ready performs only SELECT/to_regclass statements:
+          # it checks public.businesses/products/sales and reads one active business.
+          check_status GET /health/ready 200 "Supabase PostgreSQL readiness (read-only)"
+          # These GETs exercise the actual database-backed catalog and announcements.
+          check_status GET '/api/v1/products?visibility=public' 200 "Supabase product catalog read"
+          check_status GET /api/v1/announcements 200 "Supabase announcements read"
 
-          # This request is deliberately unauthenticated and must stop at requireAuth
-          # before the inventory handler can read or modify any stock.
+          # Deliberately unauthenticated: must stop at requireAuth before any stock mutation.
+          # This is an authorization smoke test, not a write/heartbeat.
           check_status POST /api/v1/inventory/adjustments 401 "Anonymous inventory adjustment blocked"
